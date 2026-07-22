@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"time"
 
@@ -15,23 +16,11 @@ import (
 )
 
 var selectedProfile = goopt.String([]string{"-p", "--profile"}, "", "Set the AWS profile to use")
+var selectedMonth = goopt.String([]string{"-m", "--month"}, "", "Report on a specific month (YYYY-MM)")
+var selectedStart = goopt.String([]string{"--start"}, "", "Start date for a custom range (YYYY-MM-DD, inclusive)")
+var selectedEnd = goopt.String([]string{"--end"}, "", "End date for a custom range (YYYY-MM-DD, inclusive)")
 
 // ------------------------------
-
-type CostReportDate struct {
-	year  int
-	month time.Month
-}
-
-// ------------------------------
-
-func (s *CostReportDate) Format() string {
-	return fmt.Sprintf("%d-%02d-01", s.year, int(s.month))
-}
-
-func Date(year, month, day int) time.Time {
-	return time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
-}
 
 func exit_program(msg string, args ...interface{}) {
 	fmt.Fprintf(os.Stderr, msg+"\n", args...)
@@ -42,7 +31,6 @@ func exit_program(msg string, args ...interface{}) {
 
 func main() {
 	var AWSRegion string = "us-east-1"
-	var costReportTotal float64
 	var costReport costexplorer.GetCostAndUsageInput
 	var AWSProfile string = "default"
 
@@ -53,17 +41,11 @@ func main() {
 		AWSProfile = *selectedProfile
 	}
 
-	// Create a Time object for the 1st of the current month
-	DateNow := time.Date(time.Now().Year(), time.Now().Month(), 01, 00, 00, 00, 0, time.UTC)
-
-	// Create a Time object 1 month ahead
-	DateNext := DateNow.AddDate(0, 1, 0)
-
-	iDayToday := time.Now().Day()
-	iDaysThisMonth := Date(DateNext.Year(), int(DateNext.Month()), 0).Day()
-
-	CostReportStart := CostReportDate{DateNow.Year(), DateNow.Month()}
-	CostReportEnd := CostReportDate{DateNext.Year(), DateNext.Month()}
+	now := time.Now()
+	period, err := ResolvePeriod(*selectedMonth, *selectedStart, *selectedEnd, now)
+	if err != nil {
+		exit_program("%v", err)
+	}
 
 	// Configure cost report
 	costReport.Metrics = []string{"BlendedCost"}
@@ -75,8 +57,8 @@ func main() {
 		},
 	}
 	costReport.TimePeriod = &types.DateInterval{
-		Start: aws.String(CostReportStart.Format()),
-		End:   aws.String(CostReportEnd.Format()),
+		Start: aws.String(period.Start.Format(dayLayout)),
+		End:   aws.String(period.End.Format(dayLayout)),
 	}
 
 	// Populate AWS config with external config values
@@ -98,21 +80,41 @@ func main() {
 		exit_program("Unable to create cost report, %v", err)
 	}
 
-	fmt.Printf("\nAWS Monthly Cost and Usage Report - %s %d\n\n", DateNow.Month(), DateNow.Year())
+	fmt.Printf("\n%s\n\n", period.Header)
 
-	// Process returned data
-	for _, costReport := range CostAndUsageData.ResultsByTime {
-		for _, CostGroup := range costReport.Groups {
-			for _, CostMetrics := range CostGroup.Metrics {
-				CostAmount, _ := strconv.ParseFloat(*CostMetrics.Amount, 32)
-				fmt.Printf("%10.2f", CostAmount)
-				costReportTotal += CostAmount
+	// Sum each service's cost across every returned time period, so a
+	// multi-month --start/--end range collapses into one combined report
+	// instead of printing a separate, incorrectly-accumulated total per
+	// period.
+	serviceTotals := map[string]float64{}
+	for _, result := range CostAndUsageData.ResultsByTime {
+		for _, group := range result.Groups {
+			service := group.Keys[0]
+			for _, metric := range group.Metrics {
+				amount, _ := strconv.ParseFloat(*metric.Amount, 64)
+				serviceTotals[service] += amount
 			}
-			fmt.Printf("  %s\n", CostGroup.Keys[0])
 		}
-		fmt.Println("  ----------------------")
-		fmt.Printf("%10.2f  Total\n\n", costReportTotal)
 	}
 
-	fmt.Printf("%10.2f  Estimated Monthly Cost\n", (costReportTotal/float64(iDayToday))*float64(iDaysThisMonth))
+	services := make([]string, 0, len(serviceTotals))
+	for service := range serviceTotals {
+		services = append(services, service)
+	}
+	sort.Strings(services)
+
+	var costReportTotal float64
+	for _, service := range services {
+		amount := serviceTotals[service]
+		fmt.Printf("%10.2f  %s\n", amount, service)
+		costReportTotal += amount
+	}
+	fmt.Println("  ----------------------")
+	fmt.Printf("%10.2f  Total\n\n", costReportTotal)
+
+	if period.ShowEstimate {
+		daysElapsed := now.Day()
+		totalDays := daysInMonth(now.Year(), now.Month())
+		fmt.Printf("%10.2f  Estimated Monthly Cost\n", (costReportTotal/float64(daysElapsed))*float64(totalDays))
+	}
 }
