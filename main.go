@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sort"
-	"strconv"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -82,32 +80,9 @@ func main() {
 
 	fmt.Printf("\n%s\n\n", period.Header)
 
-	// Sum each service's cost across every returned time period, so a
-	// multi-month --start/--end range collapses into one combined report
-	// instead of printing a separate, incorrectly-accumulated total per
-	// period.
-	serviceTotals := map[string]float64{}
-	for _, result := range CostAndUsageData.ResultsByTime {
-		for _, group := range result.Groups {
-			service := group.Keys[0]
-			for _, metric := range group.Metrics {
-				amount, _ := strconv.ParseFloat(*metric.Amount, 64)
-				serviceTotals[service] += amount
-			}
-		}
-	}
-
-	services := make([]string, 0, len(serviceTotals))
-	for service := range serviceTotals {
-		services = append(services, service)
-	}
-	sort.Strings(services)
-
-	var costReportTotal float64
-	for _, service := range services {
-		amount := serviceTotals[service]
-		fmt.Printf("%10.2f  %s\n", amount, service)
-		costReportTotal += amount
+	rows, costReportTotal := summarize(CostAndUsageData.ResultsByTime)
+	for _, row := range rows {
+		fmt.Printf("%10.2f  %s\n", row.Amount, row.Service)
 	}
 	fmt.Println("  ----------------------")
 	fmt.Printf("%10.2f  Total\n\n", costReportTotal)
