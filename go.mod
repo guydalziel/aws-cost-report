@@ -1,4 +1,4 @@
-module usagecost
+module costreport
 
 go 1.25.0
 

@@ -1,6 +1,6 @@
-# usagecost
+# costreport
 
-`usagecost` is a command-line tool that reports AWS spend by service for a given period, using the AWS Cost
+`costreport` is a command-line tool that reports AWS spend by service for a given period, using the AWS Cost
 Explorer API. Run it with no flags and it reports the current month to date, including an estimated total for
 the full month.
 
@@ -16,12 +16,12 @@ the full month.
 go build
 ```
 
-This produces a `usagecost` binary in the current directory.
+This produces a `costreport` binary in the current directory.
 
 ## Usage
 
 ```sh
-usagecost [flags]
+costreport [flags]
 ```
 
 The following flags configure the report:
@@ -41,25 +41,25 @@ period flag, the report covers the current month to date.
 Report on the current month:
 
 ```sh
-usagecost
+costreport
 ```
 
 Report on a specific past month:
 
 ```sh
-usagecost --month 2026-06
+costreport --month 2026-06
 ```
 
 Report on a custom date range:
 
 ```sh
-usagecost --start 2026-06-01 --end 2026-06-15
+costreport --start 2026-06-01 --end 2026-06-15
 ```
 
 Report using a named AWS profile:
 
 ```sh
-usagecost --profile production --month 2026-06
+costreport --profile production --month 2026-06
 ```
 
 ## Example output
