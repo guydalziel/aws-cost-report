@@ -1,0 +1,51 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - validate
+
+default:
+  interruptible: true
+
+variables:
+  GOPATH: "$CI_PROJECT_DIR/.cache/go"
+  GOMODCACHE: "$CI_PROJECT_DIR/.cache/go-mod"
+
+go:
+  stage: validate
+  image: golang:1.25
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .cache/go/
+      - .cache/go-mod/
+  script:
+    - gofmt -l $(git ls-files '*.go') | tee /tmp/gofmt.out
+    - test ! -s /tmp/gofmt.out
+    - go vet ./...
+    - go build ./...
+    - go test ./...
+
+lint:
+  stage: validate
+  image: golang:1.25
+  cache:
+    key:
+      files:
+        - go.sum
+    paths:
+      - .cache/go/
+      - .cache/go-mod/
+  script:
+    # The golangci/golangci-lint Docker image bundles a binary built with
+    # whatever Go was current at release time, which lags behind go.mod's
+    # go directive and makes golangci-lint refuse to run. Building it here
+    # with the same Go toolchain as the `go` job avoids that mismatch.
+    - export PATH="$(go env GOPATH)/bin:$PATH"
+    - go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+    - golangci-lint run ./...

@@ -1,0 +1,19 @@
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - gosec
+    - errorlint
+    - unconvert
+    - misspell
+    - revive
+    - noctx
+
+issues:
+  exclude-rules:
+    # Test files construct fixtures with pointer-heavy AWS SDK types;
+    # requiring every field to be validated adds noise, not safety.
+    - path: _test\.go
+      linters:
+        - gosec

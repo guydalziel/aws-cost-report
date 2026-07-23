@@ -20,7 +20,7 @@ var selectedEnd = goopt.String([]string{"--end"}, "", "End date for a custom ran
 
 // ------------------------------
 
-func exit_program(msg string, args ...interface{}) {
+func exitProgram(msg string, args ...interface{}) {
 	fmt.Fprintf(os.Stderr, msg+"\n", args...)
 	os.Exit(1)
 }
@@ -28,9 +28,9 @@ func exit_program(msg string, args ...interface{}) {
 // ------------------------------
 
 func main() {
-	var AWSRegion string = "us-east-1"
+	var AWSRegion = "us-east-1"
 	var costReport costexplorer.GetCostAndUsageInput
-	var AWSProfile string = "default"
+	var AWSProfile = "default"
 
 	goopt.Summary = "Get AWS Usage costs"
 	goopt.Parse(nil)
@@ -42,7 +42,7 @@ func main() {
 	now := time.Now()
 	period, err := ResolvePeriod(*selectedMonth, *selectedStart, *selectedEnd, now)
 	if err != nil {
-		exit_program("%v", err)
+		exitProgram("%v", err)
 	}
 
 	// Configure cost report
@@ -75,7 +75,7 @@ func main() {
 	// Request the cost report
 	CostAndUsageData, err := ce.GetCostAndUsage(context.TODO(), &costReport)
 	if err != nil {
-		exit_program("Unable to create cost report, %v", err)
+		exitProgram("Unable to create cost report, %v", err)
 	}
 
 	fmt.Printf("\n%s\n\n", period.Header)
